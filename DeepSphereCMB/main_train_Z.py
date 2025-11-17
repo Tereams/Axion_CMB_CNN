@@ -1,0 +1,55 @@
+# StrictDeepSphere/main_train_Z.py
+
+import numpy as np
+import torch
+
+from build_graph.build_laplacian import build_normalized_laplacian
+from build_graph.build_pooling import build_parent_index
+from models.deepsphere_Z import DeepSphereZ
+from utils.dataset import HealpixDataset
+from train.train_model import train_model
+from torch.utils.data import DataLoader
+
+def load_data():
+    train_maps = np.load("training_data/train_maps.npy", mmap_mode="r")
+    train_labels = np.load("training_data/train_Z.npy", mmap_mode="r")
+
+    val_maps = np.load("training_data/val_maps.npy", mmap_mode="r")
+    val_labels = np.load("training_data/val_Z.npy", mmap_mode="r")
+
+    train = HealpixDataset(train_maps, train_labels)
+    val = HealpixDataset(val_maps, val_labels)
+
+    return train, val
+
+def main():
+    n128 = 128
+    n32 = 32
+    n8 = 8
+
+    print("Building Laplacians...")
+    L128 = build_normalized_laplacian(n128)
+    L32  = build_normalized_laplacian(n32)
+    L8  = build_normalized_laplacian(n8)
+
+    print("Building parent indices...")
+    p128to64 = build_parent_index(128)  # 128 -> 64
+    p64to32  = build_parent_index(64)   # 64 -> 32
+    p32to16  = build_parent_index(32)   # 32 -> 16
+    p16to8   = build_parent_index(16)   # 16 -> 8
+
+    print("Loading data...")
+    train, val = load_data()
+
+    train_loader = DataLoader(train, batch_size=8, shuffle=True)
+    val_loader   = DataLoader(val, batch_size=8)
+
+    print("Building model...")
+    model = DeepSphereZ(L128, L32, L8, 
+                        p128to64, p64to32, p32to16, p16to8)
+
+    print("Training...")
+    train_model(model, train_loader, val_loader, device="cuda")
+
+if __name__ == "__main__":
+    main()
